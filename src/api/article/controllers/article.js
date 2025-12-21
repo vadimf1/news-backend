@@ -1,33 +1,101 @@
 'use strict';
+const antifraud = require("../../../utils/antifraud.js");
 
 const { createCoreController } = require('@strapi/strapi').factories;
 
 module.exports = createCoreController('api::article.article', ({ strapi }) => ({
-    async find(ctx) {
-        const { category } = ctx.query;
-
-        const articles = await strapi
-            .service('api::article.article')
-            .findByCategory(category);
-
-        if (!articles) {
-            return ctx.notFound('Articles not found');
-        }
-
-        return articles;
-    },
-
-    async findOne(ctx) {
+    async findBySlug(ctx) {
         const { slug } = ctx.params;
 
-        const article = await strapi
+        const response = await strapi
             .service('api::article.article')
             .findBySlug(slug);
 
-        if (!article) {
-            return ctx.notFound('Article not found');
+        if (antifraud(ctx.request.headers)) {
+            await strapi
+                .service('api::article.article')
+                .incrementViews(slug);
         }
 
-        return article;
+        return response;
     },
+
+    async search(ctx) {
+        const { filters, search, pageable } = ctx.request.body;
+
+        return await strapi
+            .service('api::article.article')
+            .search(filters, search, pageable);
+    },
+
+    async findByUser(ctx) {
+        const { user } = ctx.state;
+
+        if (!user) return ctx.unauthorized('Не авторизован');
+
+        const { filters, pageable } = ctx.request.body;
+
+        return await strapi
+            .service('api::article.article')
+            .findByUser(filters, pageable, user);
+    },
+
+    async findOneByUser(ctx) {
+        const { user } = ctx.state;
+        const { slug } = ctx.params;
+        const { isPublished } = ctx.query;
+
+        if (!user) return ctx.unauthorized('Не авторизован');
+
+        return await strapi
+            .service('api::article.article')
+            .findOneByUser(slug, isPublished, user);
+    },
+
+    async create(ctx) {
+        const { user } = ctx.state;
+        const data = ctx.request.body;
+
+        if (!user) return ctx.unauthorized('Не авторизован');
+
+        return await strapi
+            .service('api::article.article')
+            .create(data, user.id);
+    },
+
+    async publishById(ctx) {
+        const { id } = ctx.params;
+        const { user } = ctx.state;
+        const data = ctx.request.body;
+
+        if (!user) return ctx.unauthorized('Не авторизован');
+
+        return await strapi
+            .service('api::article.article')
+            .publishById(id, data, user);
+    },
+
+    async updateById(ctx) {
+        const { id } = ctx.params;
+        const { user } = ctx.state;
+        const data = ctx.request.body;
+
+        if (!user) return ctx.unauthorized('Не авторизован');
+
+        return await strapi
+            .service('api::article.article')
+            .updateById(id, data, user);
+    },
+
+    async deleteById(ctx) {
+        const { id } = ctx.params;
+        const { user } = ctx.state;
+        const { isPublished } = ctx.query;
+
+        if (!user) return ctx.unauthorized('Не авторизован');
+
+        return await strapi
+            .service('api::article.article')
+            .deleteById(id, isPublished, user);
+    }
 }));
